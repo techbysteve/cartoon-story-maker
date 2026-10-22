@@ -1,0 +1,54 @@
+<?xml version='1.0' ?>
+<frames>
+	<frame>
+		<object type='background' name='bgScene' sort='lib'>
+			<property type='framenumber'>5</property>
+			<property type='xpos'>273</property>
+			<property type='ypos'>190.35</property>
+			<property type='width'>798.35</property>
+			<property type='height'>593.95</property>
+			<property type='rotation'>0</property>
+			<property type='xscale'>100</property>
+			<property type='yscale'>100</property>
+		</object>
+		<object type='character' name='main1' sort='lib'>
+			<property type='framenumber'>1</property>
+			<property type='xpos'>180</property>
+			<property type='ypos'>200</property>
+			<property type='width'>318.75</property>
+			<property type='height'>320</property>
+			<property type='rotation'>0</property>
+			<property type='xscale'>400</property>
+			<property type='yscale'>400</property>
+		</object>
+		<object type='bubble' name='bubble_oval' sort='lib'>
+			<property type='framenumber'>1</property>
+			<property type='xpos'>413</property>
+			<property type='ypos'>100.35</property>
+			<property type='width'>146.25</property>
+			<property type='height'>124</property>
+			<property type='rotation'>0</property>
+			<property type='xscale'>100</property>
+			<property type='yscale'>100</property>
+			<property type='text'><![CDATA[Hello there & welcome]]></property>
+			<property type='font'>Arial Unicode MS</property>
+			<property type='color'>ff0000</property>
+			<property type='bold'>true</property>
+			<property type='italic'>false</property>
+			<property type='underline'>false</property>
+			<property type='size'>14</property>
+		</object>
+	</frame>
+	<frame>
+		<object type='character' name='support2' sort='lib'>
+			<property type='framenumber'>3</property>
+			<property type='xpos'>293</property>
+			<property type='ypos'>210.35</property>
+			<property type='width'>287.25</property>
+			<property type='height'>320</property>
+			<property type='rotation'>0</property>
+			<property type='xscale'>400</property>
+			<property type='yscale'>400</property>
+		</object>
+	</frame>
+</frames>

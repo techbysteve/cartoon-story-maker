@@ -1,0 +1,129 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #fff;
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+}
+
+.swf-host {
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Flash only shows the stage rectangle */
+.swf-stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  overflow: hidden;
+}
+
+.do {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+}
+
+/* shapes hit-test on their painted area, not their bounding box */
+svg.shape {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+}
+svg.shape > * {
+  pointer-events: visiblePainted;
+}
+
+svg.drawing {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.btn > .layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+/* only a button's hit-state graphics receive the pointer */
+.btn > .layer:not(.h),
+.btn > .layer:not(.h) * {
+  pointer-events: none !important;
+}
+.btn > .layer.h {
+  opacity: 0;
+}
+
+img.loaded {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: none;
+}
+
+.tfbox {
+  position: absolute;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+.tfview,
+.tfinput {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  border: 0;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  box-sizing: border-box;
+  background: transparent;
+  overflow: hidden;
+  font-kerning: normal;
+}
+.tfinput {
+  resize: none;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+#print-root {
+  display: none;
+}
+
+@media print {
+  @page {
+    margin: 0.5in;
+  }
+  html,
+  body {
+    height: auto;
+    overflow: visible;
+  }
+  body > *:not(#print-root):not(.swf-defs) {
+    display: none !important;
+  }
+  #print-root {
+    display: block;
+  }
+  .print-page {
+    position: relative;
+    overflow: hidden;
+    break-after: page;
+  }
+}
