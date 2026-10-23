@@ -347,7 +347,12 @@ export abstract class DisplayObject {
       this.$maskClip.$applyVisibility();
       this.$maskClip = null;
     }
-    this.$el.remove();
+    // WebKit (the macOS webview) doesn't repaint where a removed element was painted inside
+    // the transformed, clip-pathed stage, so e.g. the editor's per-frame selection box leaves
+    // trails; hide it instead and only detach it once that has been painted
+    const el = this.$el;
+    el.style.visibility = "hidden";
+    requestAnimationFrame(() => requestAnimationFrame(() => el.remove()));
   }
 
   $destroyTree() {
