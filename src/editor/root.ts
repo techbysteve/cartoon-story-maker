@@ -2130,6 +2130,7 @@ function mainScript(R: any) {
   R.QuitBtn.onRelease = R.preQuitStoryMaker;
   R.loadFilePath = "";
   R.HelpBtn.onRelease = function () {
-    mdm.System.exec(mdm.Application.path + "CSM_Help\\default.htm");
+    // the original says "CSM_Help"; the folder is CSM_help, which matters on case-sensitive disks
+    mdm.System.exec(mdm.Application.path + "CSM_help\\default.htm");
   };
 }

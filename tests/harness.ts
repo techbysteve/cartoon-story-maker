@@ -4,10 +4,24 @@
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { currentPlayer } from "../src/runtime/player";
 
-const APP = "C:\\CSM\\";
+// ?posix runs the editor against macOS-style paths; any path that reaches the "OS" with a
+// backslash in it is recorded in window.__badPaths (on macOS it would become part of a name)
+const POSIX = new URLSearchParams(location.search).has("posix");
+const APP = POSIX ? "/Users/test/Library/Application Support/org.cartoonstorymaker.desktop/" : "C:\\CSM\\";
+const PERSONAL = POSIX ? "/Users/test/Documents/" : "C:\\Users\\Test\\Documents\\";
+const SEP = POSIX ? "/" : "\\";
+/** A Windows-style relative path in the platform's form. */
+const rel = (p: string) => (POSIX ? p.replace(/\\/g, "/") : p);
 const files = new Map<string, Uint8Array>();
 const log: any[] = [];
-const key = (p: string) => p.replace(/[\\/]+/g, "\\").replace(/\\$/, "").toLowerCase();
+const badPaths: string[] = [];
+const key = (p: string) => {
+  if (POSIX) {
+    if (p.includes("\\")) badPaths.push(p);
+    return p.replace(/\/+/g, "/").replace(/\/$/, "").toLowerCase();
+  }
+  return p.replace(/[\\/]+/g, "\\").replace(/\\$/, "").toLowerCase();
+};
 const enc = new TextEncoder();
 const urls = new Map<string, string>();
 
@@ -16,14 +30,15 @@ function put(path: string, data: Uint8Array | string) {
   urls.delete(key(path));
 }
 function dirOf(p: string) {
-  return key(p).replace(/\\[^\\]*$/, "");
+  const k = key(p);
+  return k.substring(0, k.lastIndexOf(SEP));
 }
 function isDir(p: string) {
-  const k = key(p) + "\\";
+  const k = key(p) + SEP;
   for (const f of files.keys()) if (f.startsWith(k)) return true;
   return dirs.has(key(p));
 }
-const dirs = new Set<string>([key(APP + "data\\media\\foreground"), key(APP + "data\\media\\background")]);
+const dirs = new Set<string>([key(APP + rel("data\\media\\foreground")), key(APP + rel("data\\media\\background"))]);
 
 function utf16(text: string) {
   const out = new Uint8Array(2 + text.length * 2);
@@ -46,6 +61,8 @@ const dialogs: any[] = [];
 (window as any).__files = files;
 (window as any).__fsKey = key;
 (window as any).__log = log;
+(window as any).__badPaths = badPaths;
+(window as any).__app = APP;
 (window as any).__put = put;
 (window as any).__readText = (p: string) => {
   const b = files.get(key(p));
@@ -56,8 +73,8 @@ async function seed() {
   const accent = await fetch("/src-tauri/resources/app/accent_panel.txt").then((r) => r.arrayBuffer());
   put(APP + "accent_panel.txt", new Uint8Array(accent));
   put(APP + "player.html", "<html>player</html>");
-  put(APP + "data\\player.swf", "FWS");
-  put(APP + "data\\player\\player.js", "//player");
+  put(APP + rel("data\\player.swf"), "FWS");
+  put(APP + rel("data\\player\\player.js"), "//player");
 }
 
 mockWindows("main");
@@ -65,7 +82,7 @@ mockIPC((cmd, args: any) => {
   log.push([cmd, args]);
   switch (cmd) {
     case "app_info":
-      return { app_path: APP, personal: "C:\\Users\\Test\\Documents\\" };
+      return { app_path: APP, personal: PERSONAL };
     case "fs_copy_file": {
       const b = files.get(key(args.src));
       if (!b || !isDir(dirOf(args.dst))) return false;
@@ -76,8 +93,8 @@ mockIPC((cmd, args: any) => {
       return files.delete(key(args.path));
     case "fs_delete_folder": {
       const k = key(args.path);
-      for (const f of [...files.keys()]) if (f === k || f.startsWith(k + "\\")) files.delete(f);
-      for (const d of [...dirs]) if (d === k || d.startsWith(k + "\\")) dirs.delete(d);
+      for (const f of [...files.keys()]) if (f === k || f.startsWith(k + SEP)) files.delete(f);
+      for (const d of [...dirs]) if (d === k || d.startsWith(k + SEP)) dirs.delete(d);
       return true;
     }
     case "fs_make_folder":
@@ -88,10 +105,10 @@ mockIPC((cmd, args: any) => {
     case "fs_file_exists":
       return files.has(key(args.path));
     case "fs_get_file_list": {
-      const d = key(args.dir) + "\\";
+      const d = key(args.dir) + SEP;
       const ext = String(args.mask).toLowerCase().replace("*", "");
       return [...files.keys()]
-        .filter((f) => f.startsWith(d) && !f.slice(d.length).includes("\\"))
+        .filter((f) => f.startsWith(d) && !f.slice(d.length).includes(SEP))
         .map((f) => f.slice(d.length))
         .filter((n) => args.mask === "*.*" || n.endsWith(ext))
         .sort();
@@ -108,8 +125,8 @@ mockIPC((cmd, args: any) => {
       return decode(b);
     }
     case "fs_copy_folder": {
-      const s = key(args.src) + "\\";
-      for (const [f, b] of [...files]) if (f.startsWith(s)) put(args.dst + "\\" + f.slice(s.length), b);
+      const s = key(args.src) + SEP;
+      for (const [f, b] of [...files]) if (f.startsWith(s)) put(args.dst + SEP + f.slice(s.length), b);
       dirs.add(key(args.dst));
       return true;
     }
@@ -133,6 +150,14 @@ mockIPC((cmd, args: any) => {
     case "plugin:dialog|message": {
       const a = dialogs.length ? dialogs.shift() : true;
       log.push(["dialog-text", args?.message]);
+      // ask() and confirm() go through "message" and compare its answer with the button label
+      if (cmd === "plugin:dialog|message" && typeof a === "boolean") {
+        const b = args?.buttons;
+        if (b === "YesNo") return a ? "Yes" : "No";
+        if (b === "OkCancel") return a ? "Ok" : "Cancel";
+        if (b && typeof b === "object") return a ? (b.OkCancelCustom?.[0] ?? b.OkCustom ?? "Ok") : (b.OkCancelCustom?.[1] ?? "Cancel");
+        return "Ok";
+      }
       return a;
     }
     default:

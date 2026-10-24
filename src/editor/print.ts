@@ -68,6 +68,7 @@ export class PrintJob {
 
   send() {
     if (!this.pages.length) return;
+    document.getElementById("print-root")?.remove();
     const holder = document.createElement("div");
     holder.id = "print-root";
     for (const p of this.pages) holder.appendChild(p.html);
@@ -79,8 +80,12 @@ export class PrintJob {
     window.addEventListener("afterprint", cleanup);
     // give images inside the snapshot a moment to decode before the dialog captures the page
     setTimeout(() => {
-      window.print();
-      setTimeout(cleanup, 1000);
+      // window.print() returns once the dialog is closed, except on macOS, where Tauri replaces
+      // it with a call that returns while the print panel is still reading the page; there the
+      // (screen-hidden) pages stay until afterprint or the next print
+      const r: unknown = window.print();
+      if (r instanceof Promise) r.catch((e) => console.error("print failed", e));
+      else setTimeout(cleanup, 1000);
     }, 100);
     this.pages = [];
   }

@@ -12,14 +12,31 @@ import { currentPlayer } from "../runtime/player";
 let appPath = "";
 let personalPath = "";
 
+// The ported scripts build and split paths with "\" only. On macOS/Linux the editor still sees
+// Windows-style paths ("/Users/a/b" is "\Users\a\b"); they are turned back into native paths
+// wherever they leave for the OS. On Windows both conversions are no-ops.
+let posix = false;
+
+/** Native path -> the form the editor works with. */
+function toEditor(p: string) {
+  return posix ? p.replace(/\//g, "\\") : p;
+}
+
+/** Editor path -> native path. Repeated separators (the original builds a few) are collapsed. */
+function toNative(p: string) {
+  return posix ? String(p).replace(/[\\/]+/g, "/") : p;
+}
+
 export async function initMdm() {
   const info = await invoke<{ app_path: string; personal: string }>("app_info");
-  appPath = info.app_path;
-  personalPath = info.personal;
+  posix = info.app_path.startsWith("/");
+  appPath = toEditor(info.app_path);
+  personalPath = toEditor(info.personal);
 }
 
 /** Local paths become asset-protocol URLs; repeated separators (the original builds a few) are collapsed. */
 export function fileUrl(path: string) {
+  if (posix) return /^[\\/]/.test(path) ? convertFileSrc(toNative(path)) : path.replace(/\\/g, "/");
   if (/^[a-zA-Z]:[\\/]/.test(path)) return convertFileSrc(path.replace(/[\\/]+/g, "\\"));
   if (/^\\\\/.test(path)) return convertFileSrc("\\\\" + path.slice(2).replace(/[\\/]+/g, "\\"));
   return path;
@@ -27,8 +44,9 @@ export function fileUrl(path: string) {
 
 /** Loads a text file for LoadVars/XML.load; relative URLs resolve against the application folder. */
 export function loadText(url: string): Promise<string> {
-  const path = /^[a-zA-Z]:[\\/]|^\\\\/.test(url) ? url : appPath + url.replace(/\//g, "\\");
-  return invoke<string>("fs_load_text", { path });
+  const absolute = posix ? /^[\\/]/.test(url) : /^[a-zA-Z]:[\\/]|^\\\\/.test(url);
+  const path = absolute ? url : appPath + url.replace(/\//g, "\\");
+  return invoke<string>("fs_load_text", { path: toNative(path) });
 }
 
 /** Splits a Zinc filter list ("desc|*.a;*.b" or "*.html") into dialog filters. */
@@ -58,24 +76,25 @@ const BrowseFile = {
 
   /** Resolves to a path, an array of paths (allowMultiple) or the string "false" when cancelled. */
   async show(): Promise<any> {
+    const defaultPath = this.defaultDirectory
+      ? this.defaultFilename
+        ? this.defaultDirectory.replace(/\\?$/, "\\") + this.defaultFilename
+        : this.defaultDirectory
+      : this.defaultFilename || undefined;
     const opts = {
       title: this.title || undefined,
       filters: filters(this.filterList),
-      defaultPath: this.defaultDirectory
-        ? this.defaultFilename
-          ? this.defaultDirectory.replace(/\\?$/, "\\") + this.defaultFilename
-          : this.defaultDirectory
-        : this.defaultFilename || undefined,
+      defaultPath: defaultPath && toNative(defaultPath),
     };
     const mode = this.mode;
     this.mode = "open";
     if (mode === "save") {
       const r = await save(opts);
-      return r ?? "false";
+      return r == null ? "false" : toEditor(r);
     }
     const r = await open({ ...opts, multiple: !!this.allowMultiple, directory: false });
     if (r === null || (Array.isArray(r) && r.length === 0)) return "false";
-    return r;
+    return Array.isArray(r) ? r.map(toEditor) : toEditor(r);
   },
 };
 
@@ -84,9 +103,9 @@ const BrowseFolder = {
   defaultDirectory: "",
   /** Zinc returned the folder with a trailing backslash; callers rely on that. */
   async show(): Promise<string> {
-    const r = await open({ directory: true, title: this.title || undefined, defaultPath: this.defaultDirectory || undefined });
+    const r = await open({ directory: true, title: this.title || undefined, defaultPath: this.defaultDirectory ? toNative(this.defaultDirectory) : undefined });
     if (!r || Array.isArray(r)) return "false";
-    return r.replace(/\\?$/, "\\");
+    return toEditor(r).replace(/\\?$/, "\\");
   },
 };
 
@@ -133,7 +152,7 @@ function concat(chunks: Float32Array[]) {
 }
 
 async function writeBytes(path: string, bytes: Uint8Array) {
-  await invoke("fs_write_bytes", bytes, { headers: { path: encodeURIComponent(path) } });
+  await invoke("fs_write_bytes", bytes, { headers: { path: encodeURIComponent(toNative(path)) } });
 }
 
 const Recorder = {
@@ -200,7 +219,7 @@ class DLL {
     const [wavPath, mp3Path, kbps] = this.params;
     clip?.stop?.();
     pendingWrite
-      .then(() => invoke<ArrayBuffer>("fs_read_bytes", { path: wavPath }))
+      .then(() => invoke<ArrayBuffer>("fs_read_bytes", { path: toNative(wavPath) }))
       .then((buf) => writeBytes(mp3Path, mp3FromWav(new Uint8Array(buf), Number(kbps) || 128)))
       .catch((e) => console.error("mp3encode failed", e))
       .finally(() => {
@@ -300,25 +319,25 @@ export const mdm = {
     },
   },
   FileSystem: {
-    copyFile: (src: string, dst: string) => invoke<boolean>("fs_copy_file", { src, dst }),
-    deleteFile: (path: string) => invoke<boolean>("fs_delete_file", { path }),
-    deleteFolder: (path: string, _mode?: string) => invoke<boolean>("fs_delete_folder", { path }),
-    makeFolder: (path: string) => invoke<boolean>("fs_make_folder", { path }),
-    folderExists: (path: string) => invoke<boolean>("fs_folder_exists", { path }),
-    fileExists: (path: string) => invoke<boolean>("fs_file_exists", { path }),
-    getFileList: (dir: string, mask: string) => invoke<string[]>("fs_get_file_list", { dir, mask }),
-    saveFileUnicode: (path: string, text: string) => invoke<boolean>("fs_save_file_unicode", { path, text }),
-    loadFileUnicode: (path: string) => invoke<string>("fs_load_text", { path }),
+    copyFile: (src: string, dst: string) => invoke<boolean>("fs_copy_file", { src: toNative(src), dst: toNative(dst) }),
+    deleteFile: (path: string) => invoke<boolean>("fs_delete_file", { path: toNative(path) }),
+    deleteFolder: (path: string, _mode?: string) => invoke<boolean>("fs_delete_folder", { path: toNative(path) }),
+    makeFolder: (path: string) => invoke<boolean>("fs_make_folder", { path: toNative(path) }),
+    folderExists: (path: string) => invoke<boolean>("fs_folder_exists", { path: toNative(path) }),
+    fileExists: (path: string) => invoke<boolean>("fs_file_exists", { path: toNative(path) }),
+    getFileList: (dir: string, mask: string) => invoke<string[]>("fs_get_file_list", { dir: toNative(dir), mask }),
+    saveFileUnicode: (path: string, text: string) => invoke<boolean>("fs_save_file_unicode", { path: toNative(path), text }),
+    loadFileUnicode: (path: string) => invoke<string>("fs_load_text", { path: toNative(path) }),
     // not part of Zinc: used to ship the HTML5 player with saved stories
-    saveFileUtf8: (path: string, text: string) => invoke<boolean>("fs_save_file_utf8", { path, text }),
-    copyFolder: (src: string, dst: string) => invoke<boolean>("fs_copy_folder", { src, dst }),
+    saveFileUtf8: (path: string, text: string) => invoke<boolean>("fs_save_file_utf8", { path: toNative(path), text }),
+    copyFolder: (src: string, dst: string) => invoke<boolean>("fs_copy_folder", { src: toNative(src), dst: toNative(dst) }),
     getCurrentDir: () => appPath,
   },
   Image: {
-    getJpgSize: (path: string) => invoke<number[]>("image_jpg_size", { path }),
+    getJpgSize: (path: string) => invoke<number[]>("image_jpg_size", { path: toNative(path) }),
     setJpgSize: (src: string, w: number, h: number, dst: string, _q?: number) =>
-      invoke<boolean>("image_set_jpg_size", { src, w, h, dst }),
-    bmpToJpg: (path: string) => invoke<boolean>("image_bmp_to_jpg", { path }),
+      invoke<boolean>("image_set_jpg_size", { src: toNative(src), w, h, dst: toNative(dst) }),
+    bmpToJpg: (path: string) => invoke<boolean>("image_bmp_to_jpg", { path: toNative(path) }),
   },
   Input: {
     Mouse: {
@@ -336,7 +355,7 @@ export const mdm = {
   },
   System: {
     exec(path: string) {
-      return openPath(path).catch((e) => console.error("exec failed", path, e));
+      return openPath(toNative(path)).catch((e) => console.error("exec failed", path, e));
     },
     Paths: {
       get personal() {
