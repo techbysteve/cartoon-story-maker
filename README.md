@@ -78,14 +78,15 @@ bun run tauri build    # installer in src-tauri/target/release/bundle/
 
 ### Regenerating the SWF assets
 
-The generated assets are committed. To rebuild them you need
-[JPEXS FFDec](https://github.com/jindrapetrik/jpexs-decompiler) and Python 3, and you run it on the
-decrypted movies in `../reverse-engineered/`:
+The generated assets are committed, so you don't need this to build or run the app. The original
+movies they come from are not part of this repository. If you have them, rebuilding needs
+[JPEXS FFDec](https://github.com/jindrapetrik/jpexs-decompiler) and Python 3. Set `EDITOR_SWF` and
+`PLAYER_SWF` to the decrypted editor movie and `player.swf`, and `WORK` to a scratch folder:
 
 ```sh
 FF=ffdec-cli
-for m in editor:CSMaker_editor_decrypted.swf player:player.swf; do
-  n=${m%%:*}; f=../reverse-engineered/${m#*:}
+for m in "editor:$EDITOR_SWF" "player:$PLAYER_SWF"; do
+  n=${m%%:*}; f=${m#*:}
   $FF -format shape:svg,sprite:svg,button:svg,sound:mp3_wav -export shape,sprite,sound,button "$WORK/$n" "$f"
   $FF -format text:svg,morphshape:svg -export text,morphshape "$WORK/${n}_tx" "$f"
   $FF -swf2xml "$f" "$WORK/$n.xml"
