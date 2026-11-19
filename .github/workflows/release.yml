@@ -1,0 +1,202 @@
+# Builds Cartoon Story Maker for macOS (universal: Apple Silicon and Intel), Windows and Linux and
+# uploads the installers to a draft GitHub release in this repository. Publish the draft by hand
+# once you've checked it. See "Releasing" in the README.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  create-release:
+    runs-on: ubuntu-24.04
+    outputs:
+      release_id: ${{ steps.release.outputs.result }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read the version
+        id: version
+        run: echo "version=$(node -p "require('./src-tauri/tauri.conf.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Check the tag matches the version
+        if: github.ref_type == 'tag' && github.ref_name != format('v{0}', steps.version.outputs.version)
+        run: |
+          echo "::error::Tag ${{ github.ref_name }} doesn't match version ${{ steps.version.outputs.version }} in tauri.conf.json"
+          exit 1
+
+      - name: Create the draft release
+        id: release
+        uses: actions/github-script@v9
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const tag = `v${process.env.VERSION}`;
+            const releases = await github.paginate(github.rest.repos.listReleases, { owner, repo });
+            const existing = releases.find((release) => release.tag_name === tag);
+            if (existing && !existing.draft) {
+              core.setFailed(`Cartoon Story Maker ${tag} is already published.`);
+              return;
+            }
+            // Rerunning the workflow replaces the assets in the same draft.
+            if (existing) return existing.id;
+            const { data } = await github.rest.repos.createRelease({
+              owner,
+              repo,
+              tag_name: tag,
+              target_commitish: context.sha,
+              name: `Cartoon Story Maker ${tag}`,
+              body: "",
+              draft: true,
+              prerelease: false,
+            });
+            return data.id;
+
+  build:
+    needs: create-release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+            args: --target universal-apple-darwin
+          - platform: windows-latest
+            targets: ""
+            args: ""
+          - platform: ubuntu-22.04
+            targets: ""
+            args: ""
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - uses: oven-sh/setup-bun@v2
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.targets }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - run: bun install --frozen-lockfile
+
+      # Signing and notarizing the macOS app is optional: it's on once all six Apple secrets are
+      # set. Without them the app is unsigned and macOS blocks it on first open.
+      - name: Turn on macOS signing
+        id: signing
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            if [ -z "${!name}" ]; then
+              echo "::warning::$name isn't set, so the macOS app won't be signed or notarized."
+              echo "enabled=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          # Tauri signs and notarizes when these are in the environment; an empty one would make
+          # it try anyway, so they're only exported when all are set.
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            echo "$name=${!name}" >> "$GITHUB_ENV"
+          done
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+
+      # `bun tauri build` runs build:player and the frontend build first (beforeBuildCommand).
+      - uses: tauri-apps/tauri-action@v0
+        id: tauri
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          releaseId: ${{ needs.create-release.outputs.release_id }}
+          tauriScript: bun tauri
+          args: ${{ matrix.args }}
+          includeUpdaterJson: false
+
+      # Tauri notarizes the app but only signs the disk image around it, and Gatekeeper rejects
+      # an unnotarized disk image when a downloaded copy is opened.
+      - name: Notarize the disk image
+        id: dmg
+        if: steps.signing.outputs.enabled == 'true'
+        env:
+          ARTIFACTS: ${{ steps.tauri.outputs.artifactPaths }}
+        run: |
+          dmg=$(jq -r 'map(select(endswith(".dmg"))) | first // empty' <<< "$ARTIFACTS")
+          if [ -z "$dmg" ]; then
+            echo "::error::The build made no disk image."
+            exit 1
+          fi
+          result=$(xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
+            --password "$APPLE_PASSWORD" --wait --output-format json)
+          echo "$result"
+          if [ "$(jq -r .status <<< "$result")" != "Accepted" ]; then
+            xcrun notarytool log "$(jq -r .id <<< "$result")" --apple-id "$APPLE_ID" \
+              --team-id "$APPLE_TEAM_ID" --password "$APPLE_PASSWORD"
+            echo "::error::Apple didn't notarize the disk image."
+            exit 1
+          fi
+          # Lets Gatekeeper accept the disk image offline too.
+          xcrun stapler staple "$dmg"
+          echo "path=$dmg" >> "$GITHUB_OUTPUT"
+
+      - name: Replace the uploaded disk image
+        if: steps.signing.outputs.enabled == 'true'
+        uses: actions/github-script@v9
+        env:
+          DMG: ${{ steps.dmg.outputs.path }}
+          RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
+        with:
+          script: |
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const { owner, repo } = context.repo;
+            const release_id = Number(process.env.RELEASE_ID);
+            const name = path.basename(process.env.DMG);
+            const assets = await github.paginate(github.rest.repos.listReleaseAssets, {
+              owner,
+              repo,
+              release_id,
+            });
+            // GitHub renames uploads with spaces, so match on the name it gave the unstapled one.
+            const uploaded = name.replace(/ /g, ".");
+            const unstapled = assets.find((asset) => asset.name === name || asset.name === uploaded);
+            if (unstapled) {
+              await github.rest.repos.deleteReleaseAsset({ owner, repo, asset_id: unstapled.id });
+            }
+            const data = fs.readFileSync(process.env.DMG);
+            await github.rest.repos.uploadReleaseAsset({
+              owner,
+              repo,
+              release_id,
+              name,
+              data,
+              headers: {
+                "content-type": "application/x-apple-diskimage",
+                "content-length": data.length,
+              },
+            });

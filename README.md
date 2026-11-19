@@ -98,6 +98,42 @@ for m in "editor:$EDITOR_SWF" "player:$PLAYER_SWF"; do
 done
 ```
 
+## Releasing
+
+The **Release** workflow (`.github/workflows/release.yml`) builds:
+
+- macOS (universal: Apple Silicon and Intel): `.dmg` and `.app`
+- Windows (x64): the NSIS `-setup.exe` and the `.msi`
+- Linux (x64): `.AppImage`, `.deb` and `.rpm`
+
+It uploads them to a draft GitHub release in this repository.
+
+1. Bump the version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `package.json`, and
+   commit.
+2. Tag and push: `git tag v1.0.1 && git push origin v1.0.1`. The workflow checks that the tag
+   matches the version in `tauri.conf.json`. Running the workflow by hand from the Actions tab
+   uses the version as it is.
+3. When all three builds have finished, write the release notes in the draft and publish it. If a
+   build fails, rerun the failed jobs; they replace the files in the same draft.
+
+**macOS signing (optional).** Without it, macOS refuses to open a downloaded copy until the user
+right-clicks it and chooses *Open*, or allows it under System Settings → Privacy & Security. To sign
+and notarize, create a *Developer ID Application* certificate in your Apple Developer account,
+export it from Keychain Access as a `.p12`, and save these repository secrets. Signing turns on
+only when all six are set.
+
+- `APPLE_CERTIFICATE`: `base64 -i certificate.p12`
+- `APPLE_CERTIFICATE_PASSWORD`: the `.p12` export password
+- `APPLE_SIGNING_IDENTITY`: e.g. `Developer ID Application: Your Name (TEAMID)`
+- `APPLE_ID`, `APPLE_TEAM_ID`, and `APPLE_PASSWORD` (an app-specific password from
+  account.apple.com)
+
+Windows builds are not code-signed, so SmartScreen warns on first install.
+
+The **CI** workflow (`.github/workflows/ci.yml`) type-checks and builds the frontend and the story
+player and runs the Rust tests on all three platforms for every push to `main` and every pull
+request.
+
 ## Tests
 
 - `cd src-tauri && cargo test`: unit tests for the native helpers.
