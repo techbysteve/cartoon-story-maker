@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="src-tauri/icon-source/icon-1024.png" alt="Cartoon Story Maker logo" width="128">
+</p>
+
 # Cartoon Story Maker — Tauri port
 
 A port of *Cartoon Story Maker 1.0* (DEECD / Victorian School of Languages), originally a Flash 8
