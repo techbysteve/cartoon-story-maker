@@ -110,3 +110,13 @@ done
 
   `tests/scenarios/real.mjs` runs against the real app: start it with
   `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9555` and pass `CDP_PORT=9555`.
+
+## License
+
+The code in this repository is released under the [MIT License](LICENSE).
+
+The original Cartoon Story Maker content is used with permission from Languages Online and is
+**not** covered by the MIT License. All rights remain with its owners. That content includes the
+artwork, animations and sounds in `public/swf/`, the help pages, `player.html` and
+`accent_panel.txt` in `src-tauri/resources/app/`, and the app icon in `src-tauri/icons/` and
+`src-tauri/icon-source/`.
