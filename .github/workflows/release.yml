@@ -1,6 +1,6 @@
 # Builds Cartoon Story Maker for macOS (universal: Apple Silicon and Intel), Windows and Linux and
 # uploads the installers to a draft GitHub release in this repository. Publish the draft by hand
-# once you've checked it. See "Releasing" in the README.
+# once you've checked it.
 name: Release
 
 on:
@@ -115,7 +115,7 @@ jobs:
           missing=0
           for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
             if [ -z "${!name}" ]; then
-              echo "::error::$name isn't set. Add it as a repository secret; see Releasing in the README."
+              echo "::error::$name isn't set. Add it as a repository secret."
               missing=1
             fi
           done
