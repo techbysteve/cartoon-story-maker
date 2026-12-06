@@ -100,10 +100,9 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
-      # Signing and notarizing the macOS app is optional: it's on once all six Apple secrets are
-      # set. Without them the app is unsigned and macOS blocks it on first open.
-      - name: Turn on macOS signing
-        id: signing
+      # macOS releases are signed and notarized. Fail before the build so an unsigned disk image
+      # is never uploaded to the draft.
+      - name: Require the Apple signing secrets
         if: runner.os == 'macOS'
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -113,25 +112,27 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
+          missing=0
           for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
             if [ -z "${!name}" ]; then
-              echo "::warning::$name isn't set, so the macOS app won't be signed or notarized."
-              echo "enabled=false" >> "$GITHUB_OUTPUT"
-              exit 0
+              echo "::error::$name isn't set. Add it as a repository secret; see Releasing in the README."
+              missing=1
             fi
           done
-          # Tauri signs and notarizes when these are in the environment; an empty one would make
-          # it try anyway, so they're only exported when all are set.
-          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
-            echo "$name=${!name}" >> "$GITHUB_ENV"
-          done
-          echo "enabled=true" >> "$GITHUB_OUTPUT"
+          [ "$missing" -eq 0 ]
 
       # `bun tauri build` runs build:player and the frontend build first (beforeBuildCommand).
       - uses: tauri-apps/tauri-action@v0
         id: tauri
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Signs and notarizes the macOS app.
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         with:
           releaseId: ${{ needs.create-release.outputs.release_id }}
           tauriScript: bun tauri
@@ -142,9 +143,12 @@ jobs:
       # an unnotarized disk image when a downloaded copy is opened.
       - name: Notarize the disk image
         id: dmg
-        if: steps.signing.outputs.enabled == 'true'
+        if: runner.os == 'macOS'
         env:
           ARTIFACTS: ${{ steps.tauri.outputs.artifactPaths }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           dmg=$(jq -r 'map(select(endswith(".dmg"))) | first // empty' <<< "$ARTIFACTS")
           if [ -z "$dmg" ]; then
@@ -165,7 +169,7 @@ jobs:
           echo "path=$dmg" >> "$GITHUB_OUTPUT"
 
       - name: Replace the uploaded disk image
-        if: steps.signing.outputs.enabled == 'true'
+        if: runner.os == 'macOS'
         uses: actions/github-script@v9
         env:
           DMG: ${{ steps.dmg.outputs.path }}

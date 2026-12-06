@@ -116,17 +116,19 @@ It uploads them to a draft GitHub release in this repository.
 3. When all three builds have finished, write the release notes in the draft and publish it. If a
    build fails, rerun the failed jobs; they replace the files in the same draft.
 
-**macOS signing (optional).** Without it, macOS refuses to open a downloaded copy until the user
-right-clicks it and chooses *Open*, or allows it under System Settings → Privacy & Security. To sign
-and notarize, create a *Developer ID Application* certificate in your Apple Developer account,
-export it from Keychain Access as a `.p12`, and save these repository secrets. Signing turns on
-only when all six are set.
+**macOS signing.** The release workflow signs the app and notarizes both the app and the `.dmg`.
+The macOS job stops before building if any of these repository secrets is missing, so a draft never
+gets an unsigned disk image. Create a *Developer ID Application* certificate for this app in the
+Apple Developer account (its own certificate, not another app's), export it as a `.p12`, and save:
 
-- `APPLE_CERTIFICATE`: `base64 -i certificate.p12`
+- `APPLE_CERTIFICATE`: `base64 -i certificate.p12 | gh secret set APPLE_CERTIFICATE`
 - `APPLE_CERTIFICATE_PASSWORD`: the `.p12` export password
 - `APPLE_SIGNING_IDENTITY`: e.g. `Developer ID Application: Your Name (TEAMID)`
 - `APPLE_ID`, `APPLE_TEAM_ID`, and `APPLE_PASSWORD` (an app-specific password from
-  account.apple.com)
+  account.apple.com, created for this app)
+
+Sign every release of this app with that same certificate. The Apple ID and Team ID are the
+developer account's; the certificate and the app-specific password are this app's.
 
 Windows builds are not code-signed, so SmartScreen warns on first install.
 
