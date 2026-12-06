@@ -10,6 +10,28 @@ The goal is 1:1 behaviour: the same screens, the same artwork, the same quirks a
 saved-story format (`<story>\<story>.html` + `data\export.xml`), so stories made with the old
 program open in the new one and the other way round.
 
+## Download and install
+
+Installers are on the [latest release](https://github.com/techbysteve/cartoon-story-maker/releases/latest).
+Pick the file for your system. The macOS and Windows builds are 64-bit; the macOS app is universal
+(Apple Silicon and Intel). The Linux builds are x64.
+
+**macOS.** Open `Cartoon.Story.Maker_<version>_universal.dmg` and drag Cartoon Story Maker to
+Applications. The app and the disk image are signed and notarized.
+
+**Windows.** Run `Cartoon.Story.Maker_<version>_x64-setup.exe`, or install
+`Cartoon.Story.Maker_<version>_x64_en-US.msi`. Windows SmartScreen warns on first install because
+these builds are not code-signed. Choose **More info**, then **Run anyway**.
+
+**Linux.** Install `Cartoon.Story.Maker_<version>_amd64.deb` or
+`Cartoon.Story.Maker-<version>-1.x86_64.rpm` with your package manager. Or download
+`Cartoon.Story.Maker_<version>_amd64.AppImage`, mark it executable, and run it:
+
+```sh
+chmod +x Cartoon.Story.Maker_*_amd64.AppImage
+./Cartoon.Story.Maker_*_amd64.AppImage
+```
+
 ## How the port is built
 
 Rather than redraw the UI, the port runs the original movie's own content:
