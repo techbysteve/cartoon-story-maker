@@ -10,6 +10,13 @@ The goal is 1:1 behaviour: the same screens, the same artwork, the same quirks a
 saved-story format (`<story>\<story>.html` + `data\export.xml`), so stories made with the old
 program open in the new one and the other way round.
 
+## Acknowledgements
+
+Cartoon Story Maker was originally created by Languages Online at the Victorian School of Languages.
+This port uses its original artwork, animations, sounds and help pages with the kind permission of
+Languages Online. Thank you to Languages Online for making the original program and for letting it
+reach classrooms again.
+
 ## Download and install
 
 Installers are on the [latest release](https://github.com/techbysteve/cartoon-story-maker/releases/latest).
